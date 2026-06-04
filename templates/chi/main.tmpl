@@ -1,0 +1,110 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"log/slog"
+	"net/http"
+	"os"
+	"os/signal"
+	"syscall"
+	"time"
+{{if .IsPostgres}}
+
+	"database/sql"
+{{end}}
+
+	"github.com/go-chi/chi/v5"
+	"github.com/go-chi/chi/v5/middleware"
+
+	"{{.Module}}/internal/config"
+	"{{.Module}}/internal/handler"
+	"{{.Module}}/internal/repository"
+	"{{.Module}}/internal/service"
+)
+
+func main() {
+	cfg := config.Load()
+	logger := newLogger(cfg.LogLevel)
+	slog.SetDefault(logger)
+
+{{if .IsPostgres}}
+	db, err := sql.Open("pgx", cfg.DatabaseURL)
+	if err != nil {
+		logger.Error("failed to open database", "error", err)
+		os.Exit(1)
+	}
+	defer db.Close()
+
+	repo := repository.NewPostgres{{.Entity}}Repository(db)
+{{else}}
+	repo := repository.NewMemory{{.Entity}}Repository()
+{{end}}
+
+	svc := service.New{{.Entity}}Service(repo)
+	entityHandler := handler.New{{.Entity}}Handler(svc)
+	healthHandler := handler.NewHealthHandler(func() bool {
+		return repo.Ready(context.Background())
+	})
+
+	router := chi.NewRouter()
+	router.Use(middleware.RequestID, middleware.RealIP, middleware.Recoverer)
+
+	router.Get("/healthz", healthHandler.Liveness)
+	router.Get("/readyz", healthHandler.Readiness)
+	router.Route("/{{.EntityLower}}", func(r chi.Router) {
+		r.Get("/", entityHandler.List)
+		r.Post("/", entityHandler.Create)
+		r.Get("/{id}", entityHandler.GetByID)
+		r.Put("/{id}", entityHandler.Update)
+		r.Delete("/{id}", entityHandler.Delete)
+	})
+
+	server := &http.Server{
+		Addr:              ":" + cfg.Port,
+		Handler:           router,
+		ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout:       10 * time.Second,
+		WriteTimeout:      10 * time.Second,
+		IdleTimeout:       60 * time.Second,
+	}
+
+	go func() {
+		logger.Info("server started", "addr", server.Addr)
+		if err := server.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			logger.Error("server failed", "error", err)
+			os.Exit(1)
+		}
+	}()
+
+	stop := make(chan os.Signal, 1)
+	signal.Notify(stop, syscall.SIGINT, syscall.SIGTERM)
+	<-stop
+
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+
+	if err := server.Shutdown(ctx); err != nil {
+		logger.Error("graceful shutdown failed", "error", err)
+		os.Exit(1)
+	}
+
+	logger.Info("server stopped")
+}
+
+func newLogger(level string) *slog.Logger {
+	var logLevel slog.Level
+	switch level {
+	case "debug":
+		logLevel = slog.LevelDebug
+	case "warn":
+		logLevel = slog.LevelWarn
+	case "error":
+		logLevel = slog.LevelError
+	default:
+		logLevel = slog.LevelInfo
+	}
+
+	handler := slog.NewTextHandler(os.Stdout, &slog.HandlerOptions{Level: logLevel})
+	return slog.New(handler)
+}
