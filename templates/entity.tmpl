@@ -1,0 +1,9 @@
+package main
+
+// Código gerado automaticamente pelo Boom - NÃO EDITE MANUALMENTE
+
+type {{.Entity}} struct {
+{{- range .Fields}}
+	{{capitalize .Name}} {{.Type}} `json:"{{.Name}}"`
+{{- end}}
+}

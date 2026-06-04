@@ -1,0 +1,20 @@
+package main
+
+import (
+	"fmt"
+	"net/http"
+)
+
+func main() {
+	port := ":8080"
+
+	http.HandleFunc("/{{.EntityLower}}", {{.Entity}}Handler)
+
+	fmt.Printf("🚀 Servidor gerado pelo Boom rodando com sucesso na porta %s...\n", port)
+	fmt.Printf("👉 Teste o GET em: http://localhost:8080/{{.EntityLower}}\n")
+
+	err := http.ListenAndServe(port, nil)
+	if err != nil {
+		fmt.Printf("❌ Erro ao iniciar o servidor: %v\n", err)
+	}
+}

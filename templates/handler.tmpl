@@ -1,0 +1,45 @@
+package main
+
+import (
+	"encoding/json"
+	"fmt"
+	"net/http"
+)
+
+var {{.Entity}}Repo = New{{.Entity}}Repository()
+
+// {{.Entity}}Handler gerencia as requisições HTTP para a entidade {{.Entity}}
+func {{.Entity}}Handler(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "application/json")
+
+	switch r.Method {
+	case http.MethodPost:
+		var item {{.Entity}}
+
+		err := json.NewDecoder(r.Body).Decode(&item)
+		if err != nil {
+			w.WriteHeader(http.StatusBadRequest)
+			json.NewEncoder(w).Encode(map[string]string{"error": "JSON inválido: " + err.Error()})
+			return
+		}
+
+		created := {{.Entity}}Repo.Create(item)
+		w.WriteHeader(http.StatusCreated)
+		json.NewEncoder(w).Encode(map[string]interface{}{
+			"message": "Registro de {{.Entity}} processado com sucesso pelo Boom!",
+			"data":    created,
+		})
+
+	case http.MethodGet:
+		items := {{.Entity}}Repo.GetAll()
+		w.WriteHeader(http.StatusOK)
+		json.NewEncoder(w).Encode(map[string]interface{}{
+			"message": fmt.Sprintf("Endpoint GET para %s ativo!", "{{.EntityLower}}"),
+			"data":    items,
+		})
+
+	default:
+		w.WriteHeader(http.StatusMethodNotAllowed)
+		json.NewEncoder(w).Encode(map[string]string{"error": "Método não suportado"})
+	}
+}

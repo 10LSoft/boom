@@ -1,0 +1,33 @@
+package main
+
+import "sync"
+
+// Código gerado automaticamente pelo Boom - NÃO EDITE MANUALMENTE
+
+type {{.Entity}}Repository struct {
+	mu    sync.RWMutex
+	items []{{.Entity}}
+}
+
+func New{{.Entity}}Repository() *{{.Entity}}Repository {
+	return &{{.Entity}}Repository{
+		items: make([]{{.Entity}}, 0),
+	}
+}
+
+func (r *{{.Entity}}Repository) Create(item {{.Entity}}) {{.Entity}} {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	r.items = append(r.items, item)
+	return item
+}
+
+func (r *{{.Entity}}Repository) GetAll() []{{.Entity}} {
+	r.mu.RLock()
+	defer r.mu.Unlock()
+
+	result := make([]{{.Entity}}, len(r.items))
+	copy(result, r.items)
+	return result
+}
