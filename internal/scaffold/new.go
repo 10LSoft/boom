@@ -11,12 +11,18 @@ import (
 
 func CreateApp(appName string) error {
 	if err := os.MkdirAll(appName, os.ModePerm); err != nil {
-		return fmt.Errorf("criar diretório: %w", err)
+		return fmt.Errorf("create directory: %w", err)
 	}
 
 	entityName := boomtemplate.Capitalize(strings.ToLower(appName))
-	yamlContent := fmt.Sprintf(`# Arquivo de configuração central do app: %s
+	modulePath := fmt.Sprintf("github.com/example/%s", appName)
+
+	yamlContent := fmt.Sprintf(`# Central configuration file for app: %s
+module: %s
 entity: %s
+router: std
+storage: memory
+id_field: id
 fields:
   - name: id
     type: int
@@ -24,11 +30,11 @@ fields:
     type: string
   - name: email
     type: string
-`, appName, entityName)
+`, appName, modulePath, entityName)
 
 	filePath := filepath.Join(appName, "foundations.yaml")
 	if err := os.WriteFile(filePath, []byte(yamlContent), 0o644); err != nil {
-		return fmt.Errorf("criar foundations.yaml: %w", err)
+		return fmt.Errorf("create foundations.yaml: %w", err)
 	}
 
 	return nil

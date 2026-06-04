@@ -8,6 +8,8 @@ O Boom transforma uma definição simples de entidade (`foundations.yaml`) em um
 
 **Outros idiomas:** [English (README.en.md)](README.en.md)
 
+**Documentação:** [Roadmap Junho 2026 — alterações implementadas](docs/roadmap-june-2026.md)
+
 ---
 
 ## Por que usar o Boom?
@@ -183,11 +185,15 @@ Consulte o guia completo em [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Roadmap
 
-- [ ] Validação do `foundations.yaml`
+Itens concluídos em junho/2026 estão documentados em [docs/roadmap-june-2026.md](docs/roadmap-june-2026.md), incluindo layout idiomático, CRUD REST, router `std`/`chi`, validação YAML, testes gerados, Docker/Makefile e PostgreSQL.
+
+Próximos passos:
+
 - [ ] Testes golden para o generator
-- [ ] Suporte a flags CLI (`--port`, `--output`)
-- [ ] Templates adicionais (PostgreSQL, Docker, OpenAPI)
+- [ ] Suporte a flags CLI (`--force`, `--port`, `--output`)
+- [ ] OpenAPI spec gerada a partir do YAML
 - [ ] Integração com Cobra para subcomandos e help automático
+- [ ] Ferramenta de migration integrada (`goose`, `migrate`)
 
 ---
 

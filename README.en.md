@@ -8,6 +8,8 @@ Boom turns a simple entity definition (`foundations.yaml`) into a working micros
 
 **Other languages:** [Português (README.md)](README.md)
 
+**Documentation:** [June 2026 Roadmap — implemented changes](docs/roadmap-june-2026.md)
+
 ---
 
 ## Why Boom?
@@ -183,11 +185,15 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for detailed guidelines.
 
 ## Roadmap
 
-- [ ] `foundations.yaml` validation
+Completed items (June 2026) are documented in [docs/roadmap-june-2026.md](docs/roadmap-june-2026.md), including idiomatic layout, REST CRUD, `std`/`chi` router, YAML validation, generated tests, Docker/Makefile, and PostgreSQL.
+
+Up next:
+
 - [ ] Golden-file tests for the generator
-- [ ] CLI flags support (`--port`, `--output`)
-- [ ] Additional templates (PostgreSQL, Docker, OpenAPI)
+- [ ] CLI flags support (`--force`, `--port`, `--output`)
+- [ ] OpenAPI spec generated from YAML
 - [ ] Cobra integration for subcommands and auto-generated help
+- [ ] Integrated migration tooling (`goose`, `migrate`)
 
 ---
 

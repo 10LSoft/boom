@@ -2,9 +2,9 @@ package template
 
 import (
 	"fmt"
-	"html/template"
 	"io"
 	"io/fs"
+	"text/template"
 
 	boomtemplates "boom/templates"
 )

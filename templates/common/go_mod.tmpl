@@ -1,0 +1,9 @@
+module {{.Module}}
+
+go 1.26.2
+{{if .IsChi}}
+require github.com/go-chi/chi/v5 v5.2.1
+{{end}}
+{{if .IsPostgres}}
+require github.com/jackc/pgx/v5 v5.7.4
+{{end}}

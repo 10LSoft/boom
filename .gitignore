@@ -26,3 +26,8 @@ go.work
 
 # Mac OS
 .DS_Store
+
+# Generated microservice scaffolds (local testing)
+testapp/
+testchi/
+testpg/
