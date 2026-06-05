@@ -2,7 +2,7 @@
 
 **Gerador de microsserviços HTTP em Go a partir de um arquivo YAML.**
 
-O Boom transforma uma definição simples de entidade (`foundations.yaml`) em um microsserviço funcional — com struct tipada, repositório em memória, handlers REST e servidor HTTP prontos para rodar.
+O Boom transforma uma definição de entidade (`foundations.yaml`) em um microsserviço Go idiomático — layout `cmd/` + `internal/`, CRUD REST, testes, health checks, graceful shutdown e suporte a `stdlib` ou `chi`, com persistência em memória ou PostgreSQL.
 
 > Software livre. Contribuições são bem-vindas.
 
@@ -14,14 +14,14 @@ O Boom transforma uma definição simples de entidade (`foundations.yaml`) em um
 
 ## Por que usar o Boom?
 
-Criar a estrutura inicial de um microsserviço envolve código repetitivo: struct, rotas, handlers, wiring do servidor. O Boom automatiza esse boilerplate para que você foque na lógica de negócio.
+Criar a estrutura inicial de um microsserviço envolve código repetitivo: structs, rotas, handlers, repositório, wiring, testes e configuração de servidor. O Boom automatiza esse boilerplate com código **explícito e alinhado aos padrões da comunidade Go**, para que você foque na lógica de negócio.
 
 **Em dois comandos você tem um serviço HTTP funcional:**
 
 ```bash
 go run . new users
 go run . exec users
-cd users && go run .
+cd users && go mod tidy && go run ./cmd/server
 ```
 
 ---
@@ -63,8 +63,12 @@ go run . new users
 Isso cria a pasta `users/` com um `foundations.yaml` padrão:
 
 ```yaml
-# Arquivo de configuração central do app: users
+# Central configuration file for app: users
+module: github.com/example/users
 entity: Users
+router: std
+storage: memory
+id_field: id
 fields:
   - name: id
     type: int
@@ -74,9 +78,9 @@ fields:
     type: string
 ```
 
-### 2. Personalizar a entidade
+### 2. Personalizar a configuração
 
-Edite `users/foundations.yaml` — defina o nome da entidade e os campos que o microsserviço deve expor.
+Edite `users/foundations.yaml` — defina entidade, campos, router (`std` ou `chi`) e storage (`memory` ou `postgres`).
 
 ### 3. Gerar o microsserviço
 
@@ -84,31 +88,53 @@ Edite `users/foundations.yaml` — defina o nome da entidade e os campos que o m
 go run . exec users
 ```
 
-Arquivos gerados em `users/`:
+Estrutura gerada em `users/`:
 
-| Arquivo         | Descrição                                      |
-|-----------------|------------------------------------------------|
-| `entity.go`     | Struct da entidade com tags JSON               |
-| `repository.go` | Persistência em memória (`Create`, `GetAll`)   |
-| `handler.go`    | Endpoints REST (GET e POST)                    |
-| `main.go`       | Servidor HTTP na porta `:8080`                 |
-
-### 4. Executar
-
-```bash
-cd users && go run .
+```
+users/
+├── cmd/server/main.go          # Wiring, rotas, graceful shutdown
+├── internal/
+│   ├── config/config.go        # Config via env (PORT, LOG_LEVEL...)
+│   ├── domain/                 # Entidade e erros de domínio
+│   ├── repository/             # memory.go ou postgres.go
+│   ├── service/                # Regras de negócio + testes
+│   └── handler/                # HTTP handlers + testes + health
+├── go.mod
+├── Makefile
+├── Dockerfile
+└── migrations/001_init.sql     # apenas com storage: postgres
 ```
 
-Teste os endpoints:
+### 4. Executar e testar
 
 ```bash
+cd users
+go mod tidy
+go test ./...
+go run ./cmd/server
+```
+
+Teste os endpoints (entidade `Users` → rota `/users`):
+
+```bash
+# Health checks
+curl http://localhost:8080/healthz
+curl http://localhost:8080/readyz
+
 # Listar registros (inicialmente vazio)
 curl http://localhost:8080/users
 
-# Criar um registro
+# Criar um registro (id auto-gerado para int)
 curl -X POST http://localhost:8080/users \
   -H "Content-Type: application/json" \
-  -d '{"id": 1, "name": "Ana", "email": "ana@example.com"}'
+  -d '{"name": "Ana", "email": "ana@example.com"}'
+
+# Buscar, atualizar e remover
+curl http://localhost:8080/users/1
+curl -X PUT http://localhost:8080/users/1 \
+  -H "Content-Type: application/json" \
+  -d '{"name": "Ana Silva", "email": "ana.silva@example.com"}'
+curl -X DELETE http://localhost:8080/users/1
 ```
 
 ---
@@ -117,61 +143,114 @@ curl -X POST http://localhost:8080/users \
 
 | Comando | Descrição |
 |---------|-----------|
-| `go run . new <app>`  | Cria a pasta do app com `foundations.yaml` |
-| `go run . exec <app>` | Gera o microsserviço a partir do YAML      |
+| `go run . new <app>` | Cria a pasta do app com `foundations.yaml` |
+| `go run . exec <app>` | Valida o YAML e gera o microsserviço |
 
 ---
 
 ## Formato do `foundations.yaml`
 
 ```yaml
-entity: Product          # Nome da entidade (PascalCase recomendado)
+module: github.com/acme/users-svc   # opcional; padrão: github.com/example/{app}
+entity: User                        # PascalCase recomendado
+router: std                         # std | chi
+storage: memory                     # memory | postgres
+id_field: id                        # opcional; padrão: campo "id" ou heurística
 fields:
-  - name: id             # Nome do campo (snake_case)
-    type: int            # Tipo Go: int, string, float64, bool, etc.
+  - name: id
+    type: int                       # int, int64, string, bool, float64, time.Time
   - name: name
     type: string
-  - name: price
-    type: float64
+  - name: email
+    type: string
 ```
 
-O campo `entity` define o nome da struct gerada e das funções associadas (`ProductHandler`, `ProductRepository`, etc.). A rota HTTP usa o nome em minúsculas (`/product`).
+| Campo | Descrição |
+|-------|-----------|
+| `module` | Caminho do módulo Go gerado |
+| `entity` | Nome da struct e das funções (`UserHandler`, `UserService`, etc.) |
+| `router` | `std` = `net/http` ServeMux (Go 1.22+); `chi` = go-chi/chi/v5 |
+| `storage` | `memory` = repositório em memória; `postgres` = database/sql + pgx |
+| `id_field` | Campo usado como identificador nas rotas `/{entity}/{id}` |
+| `fields` | Campos da entidade com tipos Go válidos |
+
+A rota HTTP usa o nome da entidade em minúsculas (`User` → `/user`).
+
+### Variáveis de ambiente (app gerado)
+
+| Variável | Padrão | Descrição |
+|----------|--------|-----------|
+| `PORT` | `8080` | Porta do servidor |
+| `LOG_LEVEL` | `info` | Nível de log (`debug`, `info`, `warn`, `error`) |
+| `DATABASE_URL` | *(postgres)* | Connection string PostgreSQL |
 
 ---
 
-## Arquitetura do projeto
+## Endpoints gerados
+
+| Método | Rota | Descrição |
+|--------|------|-----------|
+| `GET` | `/healthz` | Liveness probe |
+| `GET` | `/readyz` | Readiness probe |
+| `GET` | `/{entity}` | Listar (paginação via `?limit=` e `?offset=`) |
+| `POST` | `/{entity}` | Criar |
+| `GET` | `/{entity}/{id}` | Buscar por ID |
+| `PUT` | `/{entity}/{id}` | Atualizar |
+| `DELETE` | `/{entity}/{id}` | Remover |
+
+Respostas de sucesso: `{"data": ...}`. Erros: `{"error": {"code": "...", "message": "..."}}`.
+
+---
+
+## Arquitetura do Boom (CLI)
 
 ```
 boom/
-├── main.go                 # Entrypoint
-├── cmd/                    # Comandos CLI (new, exec)
+├── main.go
+├── cmd/                        # Comandos CLI (new, exec)
 ├── internal/
-│   ├── model/              # Tipos compartilhados (Field, Foundations)
-│   ├── parser/             # Leitura do foundations.yaml
-│   ├── scaffold/           # Criação inicial do app
-│   ├── generator/          # Orquestração da geração de código
-│   └── template/           # Helpers e execução de templates
-└── templates/              # Templates Go embarcados (.tmpl)
-    ├── entity.tmpl
-    ├── repository.tmpl
-    ├── handler.tmpl
-    └── main.tmpl
+│   ├── model/                  # Field, Foundations
+│   ├── parser/                 # Leitura do YAML
+│   ├── validator/              # Validação do foundations.yaml
+│   ├── scaffold/               # Criação inicial do app
+│   ├── generator/              # Orquestração da geração
+│   └── template/               # ViewModel e execução de templates
+└── templates/                  # Templates embarcados (.tmpl)
+    ├── common/                 # domain, service, config, Dockerfile...
+    ├── std/                    # net/http ServeMux
+    ├── chi/                    # go-chi router
+    ├── memory/                 # Repositório em memória
+    └── postgres/               # Repositório PostgreSQL + migration
 ```
 
-Os templates ficam em arquivos `.tmpl` separados — você pode customizá-los para adaptar o código gerado ao seu padrão de projeto.
+---
+
+## Arquitetura do microsserviço gerado
+
+```
+HTTP Request
+    → handler     (decode JSON, parse ID, encode resposta)
+    → service     (regras de negócio, context.Context)
+    → repository  (persistência: memory ou postgres)
+    → domain      (structs e erros: ErrNotFound, ErrConflict)
+```
+
+- **Zero globals mutáveis** — wiring explícito em `cmd/server/main.go`
+- **Interface de repositório** definida pelo consumidor em `internal/service`
+- **Testes table-driven** gerados para service e handler
 
 ---
 
 ## Personalizando os templates
 
-Os templates em `templates/` controlam o código gerado. Para alterar o comportamento padrão dos microsserviços (por exemplo, adicionar middleware, trocar a porta ou incluir validação), edite os arquivos `.tmpl` e recompile o Boom:
+Os templates em `templates/` controlam o código gerado. Para alterar comportamento (middleware, portas, validações), edite os `.tmpl` e regenere:
 
 ```bash
 go build .
-go run . exec users   # regenera com os templates atualizados
+go run . exec users
 ```
 
-> **Nota:** arquivos gerados dentro da pasta do app (`users/`, etc.) serão sobrescritos ao rodar `exec` novamente. Mantenha customizações nos templates do Boom ou em camadas separadas do código gerado.
+> **Nota:** arquivos gerados na pasta do app são sobrescritos ao rodar `exec` novamente. Mantenha customizações nos templates do Boom.
 
 ---
 
@@ -185,7 +264,7 @@ Consulte o guia completo em [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Roadmap
 
-Itens concluídos em junho/2026 estão documentados em [docs/roadmap-june-2026.md](docs/roadmap-june-2026.md), incluindo layout idiomático, CRUD REST, router `std`/`chi`, validação YAML, testes gerados, Docker/Makefile e PostgreSQL.
+Itens concluídos em junho/2026 estão documentados em [docs/roadmap-june-2026.md](docs/roadmap-june-2026.md).
 
 Próximos passos:
 
